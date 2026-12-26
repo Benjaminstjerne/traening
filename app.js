@@ -35,9 +35,9 @@ const runAt=k=>S.runs.findLastIndex(r=>r.start<=k);
 const span=i=>{const r=S.runs[i],nx=S.runs[i+1],t=day();let e=nx?add(nx.start,-1):add(r.start,6);if(!nx&&t>e)e=t;const o=[];for(let k=r.start;k<=e;k=add(k,1))o.push(k);return o};
 const sum=i=>span(i).reduce((a,k)=>{const x=get(k);a.s+=x.styrke?1:0;a.g+=x.gang?1:0;a.m+=x.mad.length?1:0;return a},{s:0,g:0,m:0});
 const set=(k,f)=>{const x={...get(k)};f(x);S.days[k]=x;if(!has(k))delete S.days[k];save();draw()};
-function begin(w){const t=day(),i=runAt(t),r=S.runs[i];
+function begin(w,on){const t=day(),i=runAt(t),r=S.runs[i];
 S.runs=S.runs.filter(x=>x.start<=t);
-if(r&&r.start===t)r.w=w;else S.runs.push({w,start:has(t)?add(t,1):t});
+if(on>t)S.runs.push({w,start:on});else if(r&&r.start===t)r.w=w;else S.runs.push({w,start:r&&has(t)?add(t,1):t});
 S.s=null;save();sel=t;tab='uge';go()}
 
 const pics=x=>`<div class="pics">${x.p.map((p,j)=>`<figure>${pic(p,x.c[j])}<figcaption>${j+1}. ${x.c[j]}</figcaption></figure>`).join('')}</div>`;
@@ -47,28 +47,31 @@ const did=k=>{const x=get(k),o=[];if(x.styrke)o.push(`styrke (${rt(x.styrke)})`)
 const meter=(t,n,m)=>`<div><span>${t}</span><b>${n} af ${m}</b><i><u style="width:${Math.min(100,n/m*100)}%"></u></i></div>`;
 const check=(on,a,t,i='')=>`<button class="tog" data-a="${a}" data-i="${i}" aria-pressed="${on}">${t}</button>`;
 
+const editor=i=>{const r=S.runs[i],nx=S.runs[i+1];return`<details><summary>${r.start>day()?'Skift startdag':'Ret ugen'}</summary><label>Uge i planen<select class="fixw">${[1,2,3,4,5,6,7,8].map(w=>`<option value="${w}" ${w===r.w?'selected':''}>Uge ${w}</option>`).join('')}</select></label>
+<label>Første dag<input class="fixs" type="date" value="${r.start}" ${i?`min="${add(S.runs[i-1].start,1)}"`:''} ${nx?`max="${add(nx.start,-1)}"`:''}></label><button data-a="fix" data-i="${i}">Gem</button><p class="err" role="alert"></p></details>`};
 const views={
 uge(){const t=day();
 if(!S.runs.length){$('top').innerHTML='<h1>Klar til uge 1?</h1><p>To gange styrke og fem korte gåture.</p>';
-$('main').innerHTML='<section><p>Ugen begynder den dag, du trykker. Alt, du laver de næste 7 dage, bliver gemt under uge 1.</p><button class="go big" data-a="begin" data-w="1">Start uge 1 i dag</button></section>';return}
-if(sel>t||runAt(sel)<0)sel=runAt(t)<0?S.runs[0].start:t;
+$('main').innerHTML='<section><p>Vælg den første dag. Alt, du laver i de 7 dage derfra, bliver gemt under uge 1.</p><label>Første dag<input id="first" type="date" value="'+t+'" min="'+t+'"></label><button class="go big" data-a="first">Gem startdag</button></section>';return}
+if(runAt(t)<0){const r=S.runs[0],n=Math.round((dt(r.start)-dt(t))/864e5);$('top').innerHTML=`<h1>Uge ${r.w} begynder ${long(r.start)}</h1><p>${n===1?'I morgen':`Om ${n} dage`}</p>`;
+$('main').innerHTML=`<section><p>Du behøver ikke gøre noget før da. Kig eventuelt øvelserne igennem, og prøv bevægelserne uden vægt.</p><button class="go big" data-a="tab" data-t="ovelser">Se øvelserne</button><button data-a="begin" data-w="${r.w}">Start i dag i stedet</button></section>${Object.keys(S.days).some(k=>k<r.start)?'<p>Det, du har registreret før startdagen, er gemt, men tæller ikke med i ugen.</p>':''}${editor(0)}`;return}
+if(sel>t||runAt(sel)<0)sel=t;
 const i=runAt(sel),r=S.runs[i],ds=span(i),x=get(sel),q=sum(i),cur=i===runAt(t),nx=S.runs[i+1],now=sel===t,n=ds.indexOf(sel)+1;
 $('top').innerHTML=`<h1>Uge ${r.w} af 8</h1><p>${short(r.start)} til ${short(ds.at(-1))}</p><div class="strip">${ds.slice(-28).map(k=>{const y=get(k);return`<button data-a="sel" data-d="${k}" ${k>t?'disabled':''} ${k===sel?'aria-current="date"':''} aria-label="${long(k)}: ${did(k)}"><span>${fmt(k,{weekday:'short'}).slice(0,3).replace('.','')}</span><b>${dt(k).getDate()}</b><em>${y.styrke?'S':''}${y.gang?'G':''}</em><em>${y.mad.length?`M${y.mad.length}`:''}</em></button>`}).join('')}</div><p class="key">S: styrke, G: gåtur, M: mad, antal af 3</p>`;
 const due=cur&&!nx&&t>=add(r.start,7);
 $('main').innerHTML=`${due?`<section class="note"><h2>De 7 dage i uge ${r.w} er gået</h2><p>Du nåede ${q.s} af 2 styrke og ${q.g} af 5 gåture. Var det hårdt, så tag ugen igen.</p>${r.w<8?`<button class="go" data-a="begin" data-w="${r.w+1}">Start uge ${r.w+1}</button>`:''}<button data-a="begin" data-w="${r.w}">Tag uge ${r.w} igen</button></section>`:''}
-${cur&&nx?`<p class="note">Uge ${nx.w} begynder ${long(nx.start)}. Det, du laver i dag, hører til uge ${r.w}.</p>`:''}
+${cur&&nx?`<p class="note">Uge ${nx.w} begynder ${long(nx.start)}. Det, du laver i dag, hører til uge ${r.w}.</p>${editor(i+1)}`:''}
 <section><div class="count"><h2>${now?'I dag':long(sel)}</h2>${now?`<span>Dag ${n}</span>`:'<button data-a="today">Til i dag</button>'}</div>
 ${now&&!x.styrke?`<button class="go big" data-a="start">${S.s?'Fortsæt styrketræning':`Start styrke, ${rt(rounds(r.w))}`}</button>${!S.s&&rounds(r.w)>1?'<button data-a="one">Dårlig dag: kun én runde</button>':''}`:''}
 ${x.styrke||!now?check(!!x.styrke,'styrke',x.styrke?`Styrke, ${rt(x.styrke)}`:'Styrke'):''}
 ${check(x.gang,'gang',`Gåtur, ${walk(r.w)} min.`)}
 <h3>Mad</h3>${FOOD.map((f,j)=>check(x.mad.includes(j),'mad',f,j)).join('')}</section>
 <section><h2>Hele uge ${r.w}</h2><div class="met">${meter('Styrke',q.s,2)}${meter('Gåture',q.g,5)}${meter('Dage med mad',q.m,7)}</div></section>
-<details><summary>Ret ugen</summary><label>Dagene hører til<select id="fixw">${[1,2,3,4,5,6,7,8].map(w=>`<option value="${w}" ${w===r.w?'selected':''}>Uge ${w}</option>`).join('')}</select></label>
-<label>Ugen begyndte<input id="fixs" type="date" value="${r.start}" ${i?`min="${add(S.runs[i-1].start,1)}"`:''} max="${nx?add(nx.start,-1):t}"></label><button data-a="fix" data-i="${i}">Gem rettelsen</button><p id="err" role="alert"></p></details>`},
+${editor(i)}`},
 plan(){const t=day(),c=runAt(t);$('top').innerHTML='<h1>De 8 uger</h1><p>Tryk på en uge for at se dagene.</p>';
 $('main').innerHTML=`<section>${[1,2,3,4,5,6,7,8].map(w=>{const rs=S.runs.map((r,i)=>i).filter(i=>S.runs[i].w===w),on=c>=0&&S.runs[c].w===w,later=rs.some(i=>S.runs[i].start>t);
 const q=rs.map(sum).reduce((a,b)=>({s:a.s+b.s,g:a.g+b.g}),{s:0,g:0});
-return`<details ${on?'open':''}><summary><span>Uge ${w}</span><small class="${on?'on':''}">${on?'I gang':later?'Begynder i morgen':rs.length?`${q.s} styrke, ${q.g} ${q.g===1?"gåtur":"gåture"}`:''}</small></summary><p>${rt(rounds(w))} styrke 2 gange. Gåtur på ${walk(w)} min. 5 gange.${w===5?' Dødløft er ny.':''}</p>
+return`<details ${on?'open':''}><summary><span>Uge ${w}</span><small class="${on?'on':''}">${on?'I gang':later?`Begynder ${short(S.runs[rs.at(-1)].start)}`:rs.length?`${q.s} styrke, ${q.g} ${q.g===1?"gåtur":"gåture"}`:''}</small></summary><p>${rt(rounds(w))} styrke 2 gange. Gåtur på ${walk(w)} min. 5 gange.${w===5?' Dødløft er ny.':''}</p>
 ${rs.map((i,j)=>`${rs.length>1?`<h3>${j+1}. gang, fra ${short(S.runs[i].start)}</h3>`:''}${span(i).filter(k=>k<=t).map(k=>`<button class="dayrow" data-a="sel" data-d="${k}"><b>${fmt(k,{weekday:'short',day:'numeric',month:'short'})}</b><span>${did(k)}</span></button>`).join('')}`).join('')}
 ${on||later?'':`<button data-a="ask" data-w="${w}">${rs.length?'Tag ugen igen':`Start uge ${w}`}</button>`}</details>`}).join('')}</section>`},
 ovelser(){const i=runAt(day()),w=i<0?1:S.runs[i].w;$('top').innerHTML='<h1>Øvelser</h1><p>En gentagelse er fra billede 1 til 2 og tilbage igen.</p>';
@@ -101,9 +104,10 @@ sel(b){sel=b.dataset.d;const y=tab!=='uge';tab='uge';y?go():draw()},today(){sel=
 start(){start()},one(){start(1)},
 styrke(){const w=S.runs[runAt(sel)].w;set(sel,x=>{x.styrke=x.styrke?0:rounds(w)})},gang(){set(sel,x=>{x.gang=!x.gang})},
 mad(b){const i=+b.dataset.i;set(sel,x=>{x.mad=x.mad.includes(i)?x.mad.filter(j=>j!==i):[...x.mad,i].sort()})},
-fix(b){const i=+b.dataset.i,v=$('fixs').value,lo=i?S.runs[i-1].start:'',hi=S.runs[i+1]?.start||add(day(),1);
-if(!okD(v)||v<=lo||v>=hi){$('err').textContent='Startdagen skal ligge efter ugen før og senest i dag.';return}
-S.runs[i]={w:+$('fixw').value,start:v};if(sel<v)sel=v;save();go()},
+fix(b){const i=+b.dataset.i,p=b.closest('details'),v=p.querySelector('.fixs').value,lo=i?S.runs[i-1].start:'',hi=S.runs[i+1]?.start||'9999';
+if(!okD(v)||v<=lo||v>=hi){p.querySelector('.err').textContent='Startdagen skal ligge efter ugen før og før ugen efter.';return}
+S.runs[i]={w:+p.querySelector('.fixw').value,start:v};sel=day();save();go()},
+first(){const v=$('first').value;begin(1,okD(v)?v:day())},tab(b){tab=b.dataset.t;go()},
 ok(){const s=S.s,L=list(s.w);if(s.i<0){s.i=0;save();return go()}
 if(++s.i>=L.length){if(s.r>=s.n)return finish(s.n);s.r++;s.i=0}save();rest=60;go();count(60,A.skip)},
 skip(){rest=null;go()},hold(b){count(+b.dataset.sec)},pause(){close();go()},quit(){finish(S.s.r-1)},
